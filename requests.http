@@ -1,0 +1,58 @@
+
+### Spécialités (ADMIN)
+GET http://localhost:8080/api/specialties
+Authorization: Basic {{adminAuth}}
+
+### Recherche de patients (SECRETARY)
+GET http://localhost:8080/api/patients?q=man&page=0&size=10
+Authorization: Basic {{secretaryAuth}}
+
+### Réserver un rendez-vous
+POST http://localhost:8080/api/appointments
+Authorization: Basic {{secretaryAuth}}
+Content-Type: application/json
+
+{"patientId": 4, "doctorId": 1, "startAt": "2027-01-04T10:00:00", "endAt": "2027-01-04T10:30:00", "reason": "Contrôle"}
+
+### Créneau qui chevauche : doit répondre 409
+POST http://localhost:8080/api/appointments
+Authorization: Basic {{secretaryAuth}}
+Content-Type: application/json
+
+{"patientId": 4, "doctorId": 1, "startAt": "2027-01-04T10:15:00", "endAt": "2027-01-04T10:45:00"}
+
+### Consultation (DOCTOR)
+POST http://localhost:8080/api/consultations
+Authorization: Basic {{doctorAuth}}
+Content-Type: application/json
+
+{"appointmentId": 1, "symptoms": "Douleur thoracique", "diagnosis": "A confirmer"}
+
+### Ordonnance
+POST http://localhost:8080/api/consultations/1/prescriptions
+Authorization: Basic {{doctorAuth}}
+Content-Type: application/json
+
+{"instructions": "Après les repas", "items": [{"medicationName": "Aspirine", "dosage": "100 mg", "frequency": "1/jour", "duration": "30 jours"}]}
+
+### Terminer la consultation
+PATCH http://localhost:8080/api/consultations/1/complete
+Authorization: Basic {{doctorAuth}}
+
+### Facture (SECRETARY)
+POST http://localhost:8080/api/factures
+Authorization: Basic {{secretaryAuth}}
+Content-Type: application/json
+
+{"consultationId": 1, "taxAmount": 4.200, "insuranceAmount": 20.000, "items": [{"description": "Consultation cardiologie", "quantity": 1, "unitPrice": 60.000}]}
+
+### Paiement
+POST http://localhost:8080/api/factures/1/payments
+Authorization: Basic {{secretaryAuth}}
+Content-Type: application/json
+
+{"amount": 20.000, "method": "CASH"}
+
+### Statistiques (DIRECTOR)
+GET http://localhost:8080/api/stats?from=2026-12-01&to=2027-01-31
+Authorization: Basic {{directorAuth}}
