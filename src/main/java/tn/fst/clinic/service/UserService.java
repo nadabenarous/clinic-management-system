@@ -71,8 +71,10 @@ public class UserService {
         if (personId == null) {
             throw new BusinessException("personId est obligatoire pour le rôle " + role);
         }
-        Person person = personRepository.findById(personId)
-                .orElseThrow(() -> new ResourceNotFoundException("Personne", personId));
+        Person person = (Person) org.hibernate.Hibernate.unproxy(
+                personRepository.findById(personId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Personne", personId))
+        );
         boolean matches = switch (role) {
             case SECRETARY -> person instanceof Secretary;
             case DOCTOR -> person instanceof Doctor;

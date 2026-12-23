@@ -55,6 +55,7 @@ public class AppointmentService {
         Doctor doctor = lockDoctor(r.doctorId());
         Appointment appointment = get(id);
         requireOpen(appointment);
+        requireNoConsultation(id);
         checkSlot(doctor, r.startAt(), r.endAt(), id);
         appointment.setDoctor(doctor);
         appointment.setPatient(getPatient(r.patientId()));
@@ -67,6 +68,7 @@ public class AppointmentService {
 
     public AppointmentResponse cancel(Long id) {
         Appointment appointment = get(id);
+        requireNoConsultation(id);
         currentUser.secretary().cancelAppointment(appointment);
         return AppointmentResponse.from(appointment);
     }
@@ -78,6 +80,7 @@ public class AppointmentService {
         }
         Appointment appointment = get(id);
         requireOpen(appointment);
+        requireNoConsultation(id);
         appointment.setStatus(status);
         return AppointmentResponse.from(appointment);
     }
@@ -105,6 +108,13 @@ public class AppointmentService {
     private void requireOpen(Appointment a) {
         if (a.getStatus() != AppointmentStatus.SCHEDULED && a.getStatus() != AppointmentStatus.CONFIRMED) {
             throw new BusinessException("Rendez-vous non modifiable (statut " + a.getStatus() + ")");
+        }
+    }
+
+    /** Un rendez-vous avec consultation ne doit plus être modifié ni annulé. */
+    private void requireNoConsultation(Long appointmentId) {
+        if (consultationRepository.existsByAppointmentId(appointmentId)) {
+            throw new BusinessException("Ce rendez-vous a déjà une consultation : modification impossible");
         }
     }
 
