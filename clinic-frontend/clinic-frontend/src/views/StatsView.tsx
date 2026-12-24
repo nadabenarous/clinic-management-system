@@ -16,6 +16,7 @@ export function StatsView({ api }: { api: ApiClient }) {
   const [from, setFrom] = useState("2026-01-01");
   const [to, setTo] = useState("2027-12-31");
   const [stats, setStats] = useState<StatsResponse | null>(null);
+  const [granularity, setGranularity] = useState<"day" | "month">("day");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -36,7 +37,26 @@ export function StatsView({ api }: { api: ApiClient }) {
   }, [load]);
 
   const totalConsultations = stats?.consultationsPerDay.reduce((a, d) => a + d.total, 0) ?? 0;
-  const maxDay = Math.max(1, ...(stats?.consultationsPerDay.map((d) => d.total) ?? [1]));
+  const monthNames = ["Jan", "Fév", "Mar", "Avr", "Mai", "Juin", "Juil", "Aoû", "Sep", "Oct", "Nov", "Déc"];
+  const monthlySeries = (() => {
+    const map = new Map<string, { key: string; label: string; total: number }>();
+    for (const d of stats?.consultationsPerDay ?? []) {
+      const key = `${d.year}-${String(d.month).padStart(2, "0")}`;
+      const label = `${monthNames[d.month - 1] ?? d.month} ${d.year}`;
+      const prev = map.get(key);
+      map.set(key, { key, label, total: (prev?.total ?? 0) + d.total });
+    }
+    return [...map.values()].sort((a, b) => a.key.localeCompare(b.key));
+  })();
+  const chartSeries =
+    granularity === "day"
+      ? (stats?.consultationsPerDay ?? []).map((d) => ({
+          key: `${d.year}-${d.month}-${d.day}`,
+          label: `${String(d.day).padStart(2, "0")}/${String(d.month).padStart(2, "0")}`,
+          total: d.total,
+        }))
+      : monthlySeries;
+  const maxBar = Math.max(1, ...chartSeries.map((d) => d.total));
   const maxDoc = Math.max(1, ...(stats?.topDoctors.map((d) => d.total) ?? [1]));
   const maxSpec = Math.max(1, ...(stats?.topSpecialties.map((s) => s.total) ?? [1]));
 
@@ -103,18 +123,41 @@ export function StatsView({ api }: { api: ApiClient }) {
           </div>
 
           <div className="rounded-lg border border-slate-200 bg-white p-5">
-            <h2 className="text-sm font-semibold text-slate-900">Consultations par jour</h2>
-            {stats.consultationsPerDay.length === 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-slate-900">
+                Consultations par {granularity === "day" ? "jour" : "mois"}
+              </h2>
+              <div className="flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-xs font-medium">
+                <button
+                  type="button"
+                  onClick={() => setGranularity("day")}
+                  className={`rounded px-2.5 py-1 transition-colors ${
+                    granularity === "day" ? "bg-white text-slate-900 shadow-xs" : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Par jour
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGranularity("month")}
+                  className={`rounded px-2.5 py-1 transition-colors ${
+                    granularity === "month" ? "bg-white text-slate-900 shadow-xs" : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Par mois
+                </button>
+              </div>
+            </div>
+            {chartSeries.length === 0 ? (
               <p className="mt-4 text-sm text-slate-500">
                 Aucune consultation sur cette période pour le moment.
               </p>
             ) : (
               <div className="mt-5 flex h-48 items-end gap-3 overflow-x-auto pb-2">
-                {stats.consultationsPerDay.map((d) => {
-                  const pct = Math.max(8, Math.round((d.total / maxDay) * 100));
-                  const label = `${String(d.day).padStart(2, "0")}/${String(d.month).padStart(2, "0")}`;
+                {chartSeries.map((d) => {
+                  const pct = Math.max(8, Math.round((d.total / maxBar) * 100));
                   return (
-                    <div key={`${d.year}-${d.month}-${d.day}`} className="flex min-w-12 flex-1 flex-col items-center gap-2">
+                    <div key={d.key} className="flex min-w-14 flex-1 flex-col items-center gap-2">
                       <span className="font-mono text-xs font-medium text-slate-700 tabular-nums">
                         {d.total}
                       </span>
@@ -122,10 +165,12 @@ export function StatsView({ api }: { api: ApiClient }) {
                         <div
                           className="w-full max-w-10 rounded-t bg-teal-700 transition-transform"
                           style={{ height: `${pct}%` }}
-                          title={`${label} : ${d.total} consultation(s)`}
+                          title={`${d.label} : ${d.total} consultation(s)`}
                         />
                       </div>
-                      <span className="font-mono text-[11px] text-slate-500 tabular-nums">{label}</span>
+                      <span className="font-mono text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
+                        {d.label}
+                      </span>
                     </div>
                   );
                 })}

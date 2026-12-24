@@ -1,4 +1,4 @@
-import { CheckCircle2, ClipboardList, Pencil, Plus, Trash2 } from "lucide-react";
+import { CheckCircle2, ClipboardList, Pencil, Plus, Printer, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, type ApiClient } from "../api";
 import {
@@ -56,6 +56,7 @@ export function ConsultationsView({ api }: { api: ApiClient }) {
   const [editingRxId, setEditingRxId] = useState<number | null>(null);
   const [rxInstructions, setRxInstructions] = useState("");
   const [rxItems, setRxItems] = useState<PrescriptionItemDto[]>([{ ...emptyItem }]);
+  const [printRx, setPrintRx] = useState<PrescriptionResponse | null>(null);
 
   const loadBase = useCallback(async () => {
     setLoading(true);
@@ -502,6 +503,15 @@ export function ConsultationsView({ api }: { api: ApiClient }) {
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
+                            onClick={() => setPrintRx(p)}
+                            className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-teal-700 hover:bg-teal-50"
+                            title="Imprimer / PDF"
+                          >
+                            <Printer className="h-3.5 w-3.5" />
+                            PDF
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => {
                               setEditingRxId(p.id);
                               setRxInstructions(p.instructions ?? "");
@@ -642,6 +652,112 @@ export function ConsultationsView({ api }: { api: ApiClient }) {
           )}
         </Modal>
       )}
+      {printRx && rxConsultation && (() => {
+        const selectedPatient = patients.find((p) => p.id === Number(selectedPatientId));
+        return (
+          <Modal
+            title={`Ordonnance #${printRx.id}`}
+            subtitle={selectedPatient ? `${selectedPatient.firstName} ${selectedPatient.lastName}` : undefined}
+            onClose={() => setPrintRx(null)}
+            maxWidth="max-w-2xl"
+          >
+            <div className="space-y-5">
+              <div className="print-sheet space-y-6 rounded-md border border-slate-200 bg-white p-6">
+                <div className="flex items-start justify-between border-b border-slate-200 pb-4">
+                  <div>
+                    <div className="text-lg font-semibold tracking-tight text-slate-900">
+                      Clinic Management System
+                    </div>
+                    <div className="text-xs text-slate-500">Ordonnance médicale</div>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-mono text-sm font-semibold text-slate-900">
+                      Ordonnance #{printRx.id}
+                    </div>
+                    <div className="text-xs text-slate-500">{formatDateTime(printRx.createdAt)}</div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4 text-sm">
+                  <div>
+                    <div className="text-xs font-medium text-slate-500">Patient</div>
+                    <div className="mt-0.5 font-medium text-slate-900">
+                      {selectedPatient
+                        ? `${selectedPatient.firstName} ${selectedPatient.lastName}`
+                        : `Patient #${selectedPatientId}`}
+                    </div>
+                    {selectedPatient && (
+                      <div className="font-mono text-xs text-slate-500">
+                        Dossier {selectedPatient.fileNumber} · {selectedPatient.age} ans
+                      </div>
+                    )}
+                  </div>
+                  <div className="text-right">
+                    <div className="text-xs font-medium text-slate-500">Consultation</div>
+                    <div className="mt-0.5 font-mono text-xs text-slate-700">#{rxConsultation.id}</div>
+                    {rxConsultation.diagnosis && (
+                      <div className="text-xs text-slate-500">{rxConsultation.diagnosis}</div>
+                    )}
+                  </div>
+                </div>
+
+                {printRx.instructions && (
+                  <div className="rounded bg-slate-50 p-3 text-sm text-slate-800">
+                    <span className="font-medium text-slate-900">Instructions générales : </span>
+                    {printRx.instructions}
+                  </div>
+                )}
+
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-y border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
+                      <th className="px-3 py-2">Médicament</th>
+                      <th className="px-3 py-2">Dosage</th>
+                      <th className="px-3 py-2">Fréquence</th>
+                      <th className="px-3 py-2">Durée</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {printRx.items.map((item, idx) => (
+                      <tr key={item.id ?? idx}>
+                        <td className="px-3 py-2 font-medium text-slate-900">
+                          {item.medicationName}
+                          {item.instructions && (
+                            <div className="text-xs font-normal text-slate-500">{item.instructions}</div>
+                          )}
+                        </td>
+                        <td className="px-3 py-2 text-slate-700">{item.dosage || "—"}</td>
+                        <td className="px-3 py-2 text-slate-700">{item.frequency || "—"}</td>
+                        <td className="px-3 py-2 text-slate-700">{item.duration || "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+
+                <div className="flex items-end justify-between border-t border-slate-200 pt-8">
+                  <div className="text-[11px] text-slate-400">
+                    Document généré par Clinic Management System
+                  </div>
+                  <div className="text-right">
+                    <div className="mb-8 text-xs font-medium text-slate-600">Signature et cachet du médecin</div>
+                    <div className="w-44 border-b border-slate-300" />
+                  </div>
+                </div>
+              </div>
+
+              <div className="no-print flex justify-end gap-2">
+                <button type="button" onClick={() => setPrintRx(null)} className={secondaryBtnCls}>
+                  Fermer
+                </button>
+                <button type="button" onClick={() => window.print()} className={primaryBtnCls}>
+                  <Printer className="h-4 w-4" />
+                  Imprimer / Exporter PDF
+                </button>
+              </div>
+            </div>
+          </Modal>
+        );
+      })()}
     </div>
   );
 }

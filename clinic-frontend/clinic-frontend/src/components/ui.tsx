@@ -167,7 +167,7 @@ export function Modal({
 }) {
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-[1px] print:static print:block print:bg-transparent print:p-0 print:backdrop-blur-none"
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -175,8 +175,8 @@ export function Modal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className={`max-h-[90vh] w-full ${maxWidth} overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-xl`}>
-        <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4">
+      <div className={`max-h-[90vh] w-full ${maxWidth} overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-xl print:max-h-none print:max-w-none print:overflow-visible print:rounded-none print:border-none print:shadow-none`}>
+        <div className="no-print flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4">
           <div>
             <h2 className="text-base font-semibold text-slate-900">{title}</h2>
             {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
@@ -190,7 +190,7 @@ export function Modal({
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="p-6">{children}</div>
+        <div className="p-6 print:p-0">{children}</div>
       </div>
     </div>
   );

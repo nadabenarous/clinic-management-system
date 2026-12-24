@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, FileHeart, Pencil, Plus, Search, Trash2 } fr
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, type ApiClient } from "../api";
 import {
+  CONSULTATION_STATUS_META,
   EmptyState,
   ErrorBanner,
   Field,
@@ -11,15 +12,18 @@ import {
   SuccessBanner,
   dangerBtnCls,
   formatDate,
+  formatDateTime,
   inputCls,
   primaryBtnCls,
   secondaryBtnCls,
 } from "../components/ui";
 import type {
+  ConsultationResponse,
   MedicalRecordDto,
   PageResponse,
   PatientRequest,
   PatientResponse,
+  PrescriptionResponse,
   UserRole,
 } from "../types";
 
@@ -42,6 +46,7 @@ export function PatientsView({ api, role }: { api: ApiClient; role: UserRole }) 
 
   const [query, setQuery] = useState("");
   const [searchInput, setSearchInput] = useState("");
+  const [sortBy, setSortBy] = useState("lastName");
   const [page, setPage] = useState(0);
   const [data, setData] = useState<PageResponse<PatientResponse> | null>(null);
   const [loading, setLoading] = useState(true);
@@ -53,26 +58,29 @@ export function PatientsView({ api, role }: { api: ApiClient; role: UserRole }) 
   const [saving, setSaving] = useState(false);
 
   const [recordPatient, setRecordPatient] = useState<PatientResponse | null>(null);
+  const [recordTab, setRecordTab] = useState<"record" | "history">("record");
   const [recordForm, setRecordForm] = useState<Omit<MedicalRecordDto, "id">>({
     bloodGroup: "",
     medicalHistory: "",
     allergies: "",
     notes: "",
   });
+  const [recordHistory, setRecordHistory] = useState<ConsultationResponse[]>([]);
+  const [recordRxMap, setRecordRxMap] = useState<Record<number, PrescriptionResponse[]>>({});
   const [recordLoading, setRecordLoading] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await api.getPatients({ q: query, page, size: 10, sort: "lastName" });
+      const res = await api.getPatients({ q: query, page, size: 10, sort: sortBy });
       setData(res);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Impossible de charger les patients.");
     } finally {
       setLoading(false);
     }
-  }, [api, query, page]);
+  }, [api, query, page, sortBy]);
 
   useEffect(() => {
     void load();
@@ -144,16 +152,36 @@ export function PatientsView({ api, role }: { api: ApiClient; role: UserRole }) 
 
   async function openMedicalRecord(p: PatientResponse) {
     setRecordPatient(p);
+    setRecordTab("record");
+    setRecordHistory([]);
+    setRecordRxMap({});
     setRecordLoading(true);
     setError(null);
     try {
-      const rec = await api.getMedicalRecord(p.id);
+      const [rec, consults] = await Promise.all([
+        api.getMedicalRecord(p.id),
+        api.getConsultations(p.id).catch(() => [] as ConsultationResponse[]),
+      ]);
       setRecordForm({
         bloodGroup: rec.bloodGroup ?? "",
         medicalHistory: rec.medicalHistory ?? "",
         allergies: rec.allergies ?? "",
         notes: rec.notes ?? "",
       });
+      setRecordHistory(consults);
+      if (consults.length > 0) {
+        const entries = await Promise.all(
+          consults.map(async (c) => {
+            try {
+              const rx = await api.getPrescriptions(c.id);
+              return [c.id, rx] as const;
+            } catch {
+              return [c.id, [] as PrescriptionResponse[]] as const;
+            }
+          })
+        );
+        setRecordRxMap(Object.fromEntries(entries));
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Impossible d'ouvrir le dossier médical.");
       setRecordPatient(null);
@@ -224,10 +252,24 @@ export function PatientsView({ api, role }: { api: ApiClient; role: UserRole }) 
             placeholder="Rechercher par nom, numéro de dossier, téléphone..."
           />
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button type="submit" className={secondaryBtnCls}>
             Rechercher
           </button>
+          <select
+            aria-label="Trier par"
+            className={`${inputCls} w-auto`}
+            value={sortBy}
+            onChange={(e) => {
+              setSortBy(e.target.value);
+              setPage(0);
+            }}
+          >
+            <option value="lastName">Trier : Nom</option>
+            <option value="firstName">Trier : Prénom</option>
+            <option value="fileNumber">Trier : N° dossier</option>
+            <option value="dateOfBirth">Trier : Naissance</option>
+          </select>
           {query && (
             <button
               type="button"
@@ -480,70 +522,162 @@ export function PatientsView({ api, role }: { api: ApiClient; role: UserRole }) 
           title={`Dossier médical — ${recordPatient.firstName} ${recordPatient.lastName}`}
           subtitle={`Dossier ${recordPatient.fileNumber} · ${recordPatient.age} ans`}
           onClose={() => setRecordPatient(null)}
-          maxWidth="max-w-xl"
+          maxWidth="max-w-2xl"
         >
           {recordLoading ? (
             <LoadingRows rows={3} />
           ) : (
-            <form onSubmit={saveMedicalRecord} className="space-y-4">
-              <Field label="Groupe sanguin">
-                <select
-                  className={inputCls}
-                  value={recordForm.bloodGroup ?? ""}
-                  onChange={(e) => setRecordForm({ ...recordForm, bloodGroup: e.target.value })}
-                >
-                  <option value="">Non renseigné</option>
-                  {["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((g) => (
-                    <option key={g} value={g}>
-                      {g}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Antécédents médicaux">
-                <textarea
-                  rows={3}
-                  className={inputCls}
-                  value={recordForm.medicalHistory ?? ""}
-                  onChange={(e) => setRecordForm({ ...recordForm, medicalHistory: e.target.value })}
-                />
-              </Field>
-              <Field label="Allergies">
-                <textarea
-                  rows={2}
-                  className={inputCls}
-                  value={recordForm.allergies ?? ""}
-                  onChange={(e) => setRecordForm({ ...recordForm, allergies: e.target.value })}
-                />
-              </Field>
-              <Field label="Notes cliniques">
-                <textarea
-                  rows={3}
-                  className={inputCls}
-                  value={recordForm.notes ?? ""}
-                  onChange={(e) => setRecordForm({ ...recordForm, notes: e.target.value })}
-                />
-              </Field>
-              <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setRecordPatient(null)} className={secondaryBtnCls}>
-                  Fermer
-                </button>
-                <button type="submit" disabled={saving} className={primaryBtnCls}>
-                  {saving ? "Sauvegarde..." : "Enregistrer le dossier"}
-                </button>
-              </div>
-              <div className="border-t border-slate-100 pt-2 text-right">
+            <div className="space-y-4">
+              <div className="flex gap-1 rounded-md border border-slate-200 bg-slate-50 p-1 text-xs font-medium">
                 <button
                   type="button"
-                  onClick={() => {
-                    setRecordForm({ bloodGroup: "", medicalHistory: "", allergies: "", notes: "" });
-                  }}
-                  className={dangerBtnCls}
+                  onClick={() => setRecordTab("record")}
+                  className={`flex-1 rounded px-3 py-1.5 transition-colors ${
+                    recordTab === "record"
+                      ? "bg-white text-slate-900 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
                 >
-                  Effacer les champs
+                  Dossier médical
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRecordTab("history")}
+                  className={`flex-1 rounded px-3 py-1.5 transition-colors ${
+                    recordTab === "history"
+                      ? "bg-white text-slate-900 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Historique ({recordHistory.length})
                 </button>
               </div>
-            </form>
+
+              {recordTab === "record" ? (
+                <form onSubmit={saveMedicalRecord} className="space-y-4">
+                  <Field label="Groupe sanguin">
+                    <select
+                      className={inputCls}
+                      value={recordForm.bloodGroup ?? ""}
+                      onChange={(e) => setRecordForm({ ...recordForm, bloodGroup: e.target.value })}
+                    >
+                      <option value="">Non renseigné</option>
+                      {["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((g) => (
+                        <option key={g} value={g}>
+                          {g}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field label="Antécédents médicaux">
+                    <textarea
+                      rows={3}
+                      className={inputCls}
+                      value={recordForm.medicalHistory ?? ""}
+                      onChange={(e) => setRecordForm({ ...recordForm, medicalHistory: e.target.value })}
+                    />
+                  </Field>
+                  <Field label="Allergies">
+                    <textarea
+                      rows={2}
+                      className={inputCls}
+                      value={recordForm.allergies ?? ""}
+                      onChange={(e) => setRecordForm({ ...recordForm, allergies: e.target.value })}
+                    />
+                  </Field>
+                  <Field label="Notes cliniques">
+                    <textarea
+                      rows={3}
+                      className={inputCls}
+                      value={recordForm.notes ?? ""}
+                      onChange={(e) => setRecordForm({ ...recordForm, notes: e.target.value })}
+                    />
+                  </Field>
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button type="button" onClick={() => setRecordPatient(null)} className={secondaryBtnCls}>
+                      Fermer
+                    </button>
+                    <button type="submit" disabled={saving} className={primaryBtnCls}>
+                      {saving ? "Sauvegarde..." : "Enregistrer le dossier"}
+                    </button>
+                  </div>
+                  <div className="border-t border-slate-100 pt-2 text-right">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRecordForm({ bloodGroup: "", medicalHistory: "", allergies: "", notes: "" });
+                      }}
+                      className={dangerBtnCls}
+                    >
+                      Effacer les champs
+                    </button>
+                  </div>
+                </form>
+              ) : recordHistory.length === 0 ? (
+                <div className="rounded-md border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">
+                  Aucune consultation enregistrée pour ce patient.
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-200 rounded-md border border-slate-200">
+                  {recordHistory.map((c) => {
+                    const meta = CONSULTATION_STATUS_META[c.status];
+                    const rxs = recordRxMap[c.id] ?? [];
+                    return (
+                      <div key={c.id} className="space-y-2 p-4 text-sm">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                          <div>
+                            <span className="font-mono text-slate-700">Consultation #{c.id}</span>
+                            <span aria-hidden="true"> · </span>
+                            <span className="tabular-nums">{formatDateTime(c.consultationDate)}</span>
+                          </div>
+                          <span className={`font-medium ${meta.color}`}>{meta.label}</span>
+                        </div>
+                        <div className="font-medium text-slate-900">
+                          {c.diagnosis || "Diagnostic non renseigné"}
+                        </div>
+                        {c.symptoms && (
+                          <div className="text-xs text-slate-600">
+                            <span className="font-medium text-slate-700">Symptômes : </span>
+                            {c.symptoms}
+                          </div>
+                        )}
+                        {c.observations && (
+                          <div className="text-xs text-slate-600">
+                            <span className="font-medium text-slate-700">Observations : </span>
+                            {c.observations}
+                          </div>
+                        )}
+                        {c.examsRequested && (
+                          <div className="text-xs text-slate-600">
+                            <span className="font-medium text-slate-700">Examens : </span>
+                            {c.examsRequested}
+                          </div>
+                        )}
+                        {rxs.length > 0 && (
+                          <div className="mt-2 rounded bg-slate-50 p-2.5 text-xs">
+                            <div className="font-semibold text-slate-700">
+                              Ordonnance{rxs.length > 1 ? "s" : ""} ({rxs.length})
+                            </div>
+                            {rxs.map((rx) => (
+                              <ul key={rx.id} className="mt-1 space-y-0.5 text-slate-600">
+                                {rx.items.map((item, idx) => (
+                                  <li key={item.id ?? idx}>
+                                    <span className="font-medium text-slate-800">{item.medicationName}</span>
+                                    {[item.dosage, item.frequency, item.duration].filter(Boolean).length > 0
+                                      ? ` — ${[item.dosage, item.frequency, item.duration].filter(Boolean).join(" · ")}`
+                                      : ""}
+                                  </li>
+                                ))}
+                              </ul>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           )}
         </Modal>
       )}

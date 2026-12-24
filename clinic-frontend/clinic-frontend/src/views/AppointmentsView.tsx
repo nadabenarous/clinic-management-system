@@ -1,4 +1,4 @@
-import { Ban, Check, Pencil, Plus, Trash2 } from "lucide-react";
+import { Ban, Check, ChevronLeft, ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, type ApiClient } from "../api";
 import {
@@ -35,6 +35,8 @@ export function AppointmentsView({ api, role }: { api: ApiClient; role: UserRole
   const [filterPatientId, setFilterPatientId] = useState("");
   const [filterFrom, setFilterFrom] = useState("");
   const [filterTo, setFilterTo] = useState("");
+  const [viewMode, setViewMode] = useState<"list" | "day" | "week">("list");
+  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -170,18 +172,68 @@ export function AppointmentsView({ api, role }: { api: ApiClient; role: UserRole
     }
   }
 
+  function shiftDate(iso: string, deltaDays: number): string {
+    const d = new Date(`${iso}T12:00:00`);
+    d.setDate(d.getDate() + deltaDays);
+    return d.toISOString().slice(0, 10);
+  }
+
+  function getMonday(iso: string): string {
+    const d = new Date(`${iso}T12:00:00`);
+    const day = d.getDay();
+    const diff = day === 0 ? -6 : 1 - day;
+    d.setDate(d.getDate() + diff);
+    return d.toISOString().slice(0, 10);
+  }
+
+  const mondayIso = getMonday(selectedDate);
+  const weekDays = Array.from({ length: 7 }, (_, i) => shiftDate(mondayIso, i));
+  const dayNames = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
+
+  const sortedAppointments = [...appointments].sort((a, b) => a.startAt.localeCompare(b.startAt));
+  const dayAppointments = sortedAppointments.filter((a) => a.startAt.slice(0, 10) === selectedDate);
+
   return (
     <div className="space-y-5">
       <SectionHeader
         title="Rendez-vous"
         description="Planning des médecins avec vérification automatique des disponibilités et des chevauchements."
         action={
-          isSecretary ? (
-            <button type="button" onClick={openCreate} className={primaryBtnCls}>
-              <Plus className="h-4 w-4" />
-              Réserver un créneau
-            </button>
-          ) : undefined
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex rounded-md border border-slate-200 bg-white p-0.5 text-xs font-medium">
+              {(
+                [
+                  { id: "list", label: "Liste" },
+                  { id: "day", label: "Jour" },
+                  { id: "week", label: "Semaine" },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => {
+                    if (m.id !== "list" && appointments.length > 0 && !appointments.some((a) => a.startAt.slice(0, 10) === selectedDate)) {
+                      setSelectedDate(sortedAppointments[0].startAt.slice(0, 10));
+                    }
+                    setViewMode(m.id);
+                  }}
+                  className={`rounded px-2.5 py-1.5 transition-colors ${
+                    viewMode === m.id
+                      ? "bg-teal-700 text-white"
+                      : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            {isSecretary && (
+              <button type="button" onClick={openCreate} className={primaryBtnCls}>
+                <Plus className="h-4 w-4" />
+                Réserver un créneau
+              </button>
+            )}
+          </div>
         }
       />
 
@@ -249,8 +301,171 @@ export function AppointmentsView({ api, role }: { api: ApiClient; role: UserRole
         </div>
       </div>
 
+      {viewMode !== "list" && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedDate((d) => shiftDate(d, viewMode === "day" ? -1 : -7))}
+              className="rounded border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50"
+              title="Précédent"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <input
+              type="date"
+              className={`${inputCls} w-auto`}
+              value={selectedDate}
+              onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
+            />
+            <button
+              type="button"
+              onClick={() => setSelectedDate((d) => shiftDate(d, viewMode === "day" ? 1 : 7))}
+              className="rounded border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50"
+              title="Suivant"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+          <span className="text-xs font-medium text-slate-600 tabular-nums">
+            {viewMode === "day"
+              ? `${dayAppointments.length} rendez-vous le ${selectedDate.split("-").reverse().join("/")}`
+              : `Semaine du ${weekDays[0].split("-").reverse().join("/")} au ${weekDays[6].split("-").reverse().join("/")}`}
+          </span>
+        </div>
+      )}
+
       {loading ? (
         <LoadingRows rows={5} />
+      ) : viewMode === "day" ? (
+        dayAppointments.length === 0 ? (
+          <EmptyState
+            title="Aucun rendez-vous ce jour"
+            description="Choisissez une autre date ou réservez un nouveau créneau."
+            action={
+              isSecretary ? (
+                <button type="button" onClick={openCreate} className={primaryBtnCls}>
+                  <Plus className="h-4 w-4" />
+                  Réserver un créneau
+                </button>
+              ) : undefined
+            }
+          />
+        ) : (
+          <div className="divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-white">
+            {dayAppointments.map((a) => {
+              const meta = APPOINTMENT_STATUS_META[a.status];
+              const isOpen = a.status === "SCHEDULED" || a.status === "CONFIRMED";
+              return (
+                <div key={a.id} className="flex flex-col gap-3 p-4 hover:bg-slate-50/70 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-start gap-4">
+                    <div className="min-w-20 font-mono text-xs font-medium text-slate-900 tabular-nums">
+                      <div>{a.startAt.slice(11, 16)}</div>
+                      <div className="text-slate-400">{a.endAt.slice(11, 16)}</div>
+                    </div>
+                    <div>
+                      <div className="font-medium text-slate-900">{a.patientName}</div>
+                      <div className="text-xs text-slate-500">
+                        Dr. {a.doctorName}
+                        {a.reason ? ` · ${a.reason}` : ""}
+                        <span aria-hidden="true"> · </span>
+                        <span className={`font-medium ${meta.color}`}>{meta.label}</span>
+                      </div>
+                    </div>
+                  </div>
+                  {isSecretary && isOpen && (
+                    <div className="flex items-center gap-1.5">
+                      {a.status === "SCHEDULED" && (
+                        <button
+                          type="button"
+                          onClick={() => void handleStatus(a, "CONFIRMED")}
+                          className={`${secondaryBtnCls} px-2.5 py-1 text-xs`}
+                        >
+                          Confirmer
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => openEdit(a)}
+                        className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                        title="Modifier"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleCancel(a)}
+                        className="rounded p-1.5 text-rose-600 hover:bg-rose-50"
+                        title="Annuler"
+                      >
+                        <Ban className="h-4 w-4" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )
+      ) : viewMode === "week" ? (
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-7">
+          {weekDays.map((iso, idx) => {
+            const list = sortedAppointments.filter((a) => a.startAt.slice(0, 10) === iso);
+            const isSelected = iso === selectedDate;
+            return (
+              <div
+                key={iso}
+                className={`flex min-h-44 flex-col overflow-hidden rounded-lg border bg-white ${
+                  isSelected ? "border-teal-700" : "border-slate-200"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate(iso)}
+                  className={`border-b px-3 py-2 text-left text-xs ${
+                    isSelected
+                      ? "border-teal-100 bg-teal-50/70 text-teal-900"
+                      : "border-slate-100 bg-slate-50 text-slate-700"
+                  }`}
+                >
+                  <div className="font-semibold">{dayNames[idx]}</div>
+                  <div className="font-mono text-[11px] tabular-nums">
+                    {iso.slice(8, 10)}/{iso.slice(5, 7)}
+                  </div>
+                </button>
+                <div className="flex-1 space-y-2 p-2">
+                  {list.length === 0 ? (
+                    <div className="py-3 text-center text-[11px] text-slate-400">Libre</div>
+                  ) : (
+                    list.map((a) => {
+                      const meta = APPOINTMENT_STATUS_META[a.status];
+                      return (
+                        <button
+                          key={a.id}
+                          type="button"
+                          onClick={() => {
+                            if (isSecretary) openEdit(a);
+                            else setSelectedDate(iso);
+                          }}
+                          className="w-full rounded border border-slate-200 bg-slate-50/60 p-2 text-left transition-colors hover:border-teal-600 hover:bg-white"
+                        >
+                          <div className="font-mono text-[11px] font-medium text-slate-900 tabular-nums">
+                            {a.startAt.slice(11, 16)}–{a.endAt.slice(11, 16)}
+                          </div>
+                          <div className="mt-0.5 truncate text-xs font-medium text-slate-800">
+                            {a.patientName}
+                          </div>
+                          <div className="truncate text-[11px] text-slate-500">Dr. {a.doctorName}</div>
+                          <div className={`mt-0.5 text-[10px] font-medium ${meta.color}`}>{meta.label}</div>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       ) : appointments.length === 0 ? (
         <EmptyState
           title="Aucun rendez-vous"
