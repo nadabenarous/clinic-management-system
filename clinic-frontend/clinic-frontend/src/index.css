@@ -1,0 +1,111 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Sora", var(--font-sans);
+  --color-teal-50: #ecfdfb;
+  --color-teal-100: #cef9f3;
+  --color-teal-700: #087f7a;
+  --color-teal-800: #066561;
+  --color-ink: #06262d;
+  --color-mint: #5eead4;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: #f8fafc;
+    color: #0f172a;
+  }
+
+  button:not(:disabled),
+  a[href],
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid #0f766e;
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  body {
+    background: #ffffff !important;
+  }
+
+  body * {
+    visibility: hidden;
+  }
+
+  .print-sheet,
+  .print-sheet * {
+    visibility: visible;
+  }
+
+  .print-sheet {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+    background: #ffffff !important;
+    padding: 8mm;
+    color: #0f172a;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+}
+
+h1, h2 { font-family: var(--font-display); letter-spacing: -0.02em; }
+
+@media screen {
+  body { background: #f2f7f7; }
+  main .bg-white.border.rounded-lg {
+    border-radius: 1rem;
+    border-color: #dfeaea;
+    box-shadow: 0 1px 2px rgb(6 38 45 / .04), 0 12px 32px -20px rgb(6 38 45 / .25);
+  }
+  main thead, main thead tr { background: #eef6f6; }
+  main th { color: #335a61; font-weight: 600; padding-block: .85rem; }
+  main td { padding-block: .9rem; }
+  main tbody tr { transition: background-color .15s; }
+  main tbody tr:hover { background: #f0fbf9; }
+  input, select, textarea { border-radius: .65rem !important; }
+  input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 4px rgb(20 184 166 / .16); }
+
+  .stat-card { position: relative; overflow: hidden; }
+  .stat-card::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: linear-gradient(#14b8a6, #0e7490); }
+  .stat-card:first-child { background: linear-gradient(135deg, #06262d, #087f7a); }
+  .stat-card:first-child > div { color: #fff; }
+
+  .dialog-pop { animation: pop .18s ease-out; }
+  .pulse-line { stroke-dasharray: 100; animation: trace 4s linear infinite; }
+}
+@keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+@keyframes trace { from { stroke-dashoffset: 100; } 60%, to { stroke-dashoffset: 0; } }
